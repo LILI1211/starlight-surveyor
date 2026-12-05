@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Starlight Surveyor — Space Exploration Game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #030014; color: #e8f0ff; font-family: "Segoe UI", Arial, sans-serif; overflow-x: hidden; }
+  #wrap { max-width: 1100px; margin: 0 auto; padding: 12px; }
+  h1 { font-size: 22px; letter-spacing: 2px; text-align: center; color: #9fd8ff;
+       text-shadow: 0 0 14px #3aa0ff; margin: 6px 0 2px; }
+  #sub { text-align: center; color: #8a9cc0; font-size: 13px; margin-bottom: 10px; }
+  #hud { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 8px; }
+  .stat { background: #0d1233; border: 1px solid #2a3a7a; border-radius: 8px; padding: 6px 12px;
+          font-size: 14px; min-width: 110px; text-align: center; }
+  .stat b { color: #ffd76a; font-size: 17px; }
+  .stat small { display: block; color: #8a9cc0; font-size: 11px; letter-spacing: 1px; }
+  #barWrap { display: flex; gap: 8px; justify-content: center; margin-bottom: 8px; flex-wrap: wrap; }
+  .bar { width: 200px; height: 12px; background: #141a3d; border-radius: 6px; overflow: hidden; border: 1px solid #2a3a7a; }
+  .bar > div { height: 100%; }
+  #fuelBar { background: linear-gradient(90deg,#ff9a3d,#ffd76a); width: 100%; }
+  #hullBar { background: linear-gradient(90deg,#3ddc84,#7dffa8); width: 100%; }
+  .barLabel { font-size: 11px; color: #8a9cc0; width: 200px; text-align: center; margin-top: 2px; }
+  #main { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  #stage { position: relative; flex: 1 1 640px; max-width: 760px; }
+  canvas { width: 100%; height: auto; display: block; background: #030014;
+           border: 1px solid #2a3a7a; border-radius: 10px; cursor: crosshair; }
+  #side { flex: 1 1 260px; max-width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  .panel { background: #0d1233; border: 1px solid #2a3a7a; border-radius: 10px; padding: 10px 12px; }
+  .panel h2 { font-size: 14px; color: #9fd8ff; margin-bottom: 6px; letter-spacing: 1px; }
+  #planets { list-style: none; font-size: 13px; line-height: 1.7; }
+  #planets li.done { color: #7dffa8; text-decoration: line-through; }
+  #planets li .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+  #log { height: 190px; overflow-y: auto; font-size: 12.5px; line-height: 1.6; color: #c8d6ff; }
+  #log div { border-bottom: 1px solid #1a2350; padding: 2px 0; }
+  #log .good { color: #7dffa8; } #log .bad { color: #ff8a8a; } #log .info { color: #9fd8ff; }
+  #hint { font-size: 12.5px; color: #8a9cc0; line-height: 1.6; }
+  .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+             background: rgba(3,0,20,.82); border-radius: 10px; z-index: 5; text-align: center; padding: 20px; }
+  .overlay.hidden { display: none; }
+  .overlay h2 { font-size: 28px; color: #ffd76a; text-shadow: 0 0 18px #ff9a3d; margin-bottom: 10px; }
+  .overlay p { max-width: 460px; margin: 6px auto; color: #c8d6ff; font-size: 14px; line-height: 1.6; }
+  .overlay button { margin-top: 14px; padding: 12px 28px; font-size: 16px; font-weight: bold;
+    background: linear-gradient(90deg,#2a6cff,#7a3dff); color: #fff; border: none; border-radius: 999px; cursor: pointer; }
+  .overlay button:hover { filter: brightness(1.2); }
+  #endStats { font-size: 15px; line-height: 1.9; color: #ffd76a; }
+  @media (max-width: 700px) { h1 { font-size: 18px; } .stat { min-width: 90px; font-size: 12px; } }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h1>✦ STARLIGHT SURVEYOR ✦</h1>
+  <div id="sub">Chart 7 worlds. Collect 70 cargo. Bring the survey home before time — and fuel — run out.</div>
+
+  <div id="hud">
+    <div class="stat"><small>TIME</small><b id="time">240</b>s</div>
+    <div class="stat"><small>FUEL</small><b id="fuel">100</b></div>
+    <div class="stat"><small>HULL</small><b id="hull">100</b></div>
+    <div class="stat"><small>CREDITS</small><b id="credits">0</b></div>
+    <div class="stat"><small>CARGO</small><b id="cargo">0 / 70</b></div>
+    <div class="stat"><small>WORLDS</small><b id="worlds">0 / 7</b></div>
+    <div class="stat"><small>STREAK</small><b id="streak">—</b></div>
+  </div>
+  <div id="barWrap">
+    <div><div class="bar"><div id="fuelBar"></div></div><div class="barLabel">FUEL — thrust burns it, landing refills +15</div></div>
+    <div><div class="bar"><div id="hullBar"></div></div><div class="barLabel">HULL — asteroids hurt, landings are safe</div></div>
+  </div>
+
+  <div id="main">
+    <div id="stage">
+      <canvas id="game" width="960" height="600"></canvas>
+      <div class="overlay" id="startScreen">
+        <div>
+          <h2>STARLIGHT SURVEYOR</h2>
+          <p>You are the pilot of the survey ship <b>Aurora</b>. Seven uncharted worlds orbit this star,
+          each holding a resource Earth needs. Visit them all, collect <b>70 cargo</b>, and return rich.</p>
+          <p><b>WASD / Arrows</b> — thrust &amp; turn &nbsp;·&nbsp; <b>Click a planet</b> — autopilot there<br>
+          <b>Space</b> — brake &nbsp;·&nbsp; Land by flying close and slow. Watch fuel, dodge asteroids.</p>
+          <p>Also out there: the derelict wreck <b>SS Vostok</b> to investigate, comets to intercept
+          (watch for a rare <b>golden comet</b>), and two <b>wormholes</b> that jump you across the sector.
+          Random events strike every run — solar flares, pirate drones, supply caches — and quick
+          landings in a row build a <b>survey streak</b> bonus.</p>
+          <p>120 seconds. 100 fuel. One ship. Good hunting, Surveyor.</p>
+          <p id="bestLine" style="color:#ffd76a"></p>
+          <button id="startBtn">▶ &nbsp;LAUNCH MISSION</button>
+        </div>
+      </div>
+      <div class="overlay hidden" id="endScreen">
+        <div>
+          <h2 id="endTitle">MISSION COMPLETE</h2>
+          <p id="endText"></p>
+          <div id="endStats"></div>
+          <button id="againBtn">↻ &nbsp;PLAY AGAIN</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="side">
+      <div class="panel"><h2>🪐 SURVEY TARGETS</h2><ul id="planets"></ul></div>
+      <div class="panel"><h2>📡 SHIP LOG</h2><div id="log"></div></div>
+      <div class="panel"><h2>⌨️ CONTROLS</h2><div id="hint">
+        <b>W / ↑</b> thrust · <b>A D / ← →</b> turn · <b>S / ↓</b> reverse thrust<br>
+        <b>Click planet</b> autopilot · <b>Click empty space</b> cancel<br>
+        <b>Space</b> brake · <b>R</b> restart · Fly close &amp; slow to land.<br>
+        Investigate the <b>SS Vostok</b> wreck, intercept <b>comets</b>, jump <b>wormholes</b>.<br>
+        Quick landings in a row build a <b>streak bonus</b>. Watch for random events!
+      </div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+// ---------- Data: 7 original worlds ----------
+const PLANETS = [
+  { name: "Aurelia",  colour: "#ffd76a", x: 830, y: 110, r: 34, resource: "Helium-3",        amount: 12, credits: 120, flavour: "Helium-3 glints like frozen sunlight in the scoops." },
+  { name: "Thalassa", colour: "#4dd8ff", x: 700, y: 460, r: 30, resource: "Water Ice",       amount: 10, credits: 90,  flavour: "The ice here is older than Earth itself." },
+  { name: "Ferrum",   colour: "#ff7a5c", x: 180, y: 130, r: 28, resource: "Titanium",        amount: 10, credits: 100, flavour: "Titanium ridges ring like a struck bell under the lander." },
+  { name: "Verdant",  colour: "#5cff8a", x: 120, y: 470, r: 32, resource: "Bio Samples",     amount: 10, credits: 110, flavour: "Spores drift upward — the samples practically collect themselves." },
+  { name: "Obsidia",  colour: "#b46bff", x: 480, y: 90,  r: 26, resource: "Dark Matter",     amount: 12, credits: 150, flavour: "⚠️ Dark Matter is unstable — handle with care." },
+  { name: "Cinder",   colour: "#ff9a3d", x: 880, y: 320, r: 24, resource: "Plasma Crystals", amount: 8,  credits: 80,  flavour: "Plasma crystals hum warm through the hull plating." },
+  { name: "Xylos",    colour: "#ff6bd6", x: 330, y: 300, r: 30, resource: "Alien Relic",     amount: 8,  credits: 200, flavour: "👽 Alien Relic secured! The artefact hums in the cargo bay." },
+];
+const GOAL_CARGO = 70, TIME_LIMIT = 120;
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const W = canvas.width, H = canvas.height;
+
+// ---------- State ----------
+let ship, planets, asteroids, stars, trail, keys, autopilot, running, over;
+let timeLeft, fuel, hull, credits, cargo, worldsVisited, dockTimer, logCount;
+let invuln, derelict, comets, wormholes, particles, cometTimer, wormCooldown, investigateTimer, lastFuelWarn;
+let events, flareUntil, drone, droneUntil, cache, cacheUntil;
+let streak, lastLandAt, lastTooFastWarn, lastLowFuelWarn;
+
+function resetGame() {
+  ship = { x: 480, y: 520, vx: 0, vy: 0, angle: -Math.PI / 2, r: 12 };
+  planets = PLANETS.map(p => ({ ...p, visited: false }));
+  // Asteroids: never spawn on the launch pad or in a landing zone.
+  asteroids = [];
+  let guard = 0;
+  while (asteroids.length < 12 && guard++ < 500) {
+    const ax = 60 + Math.random() * (W - 120), ay = 60 + Math.random() * (H - 120);
+    if (Math.hypot(ax - 480, ay - 520) < 200) continue; // launch pad clear
+    if (PLANETS.some(p => Math.hypot(ax - p.x, ay - p.y) < p.r + 80)) continue; // landing zones clear
+    asteroids.push({
+      x: ax, y: ay,
+      vx: (Math.random() - 0.5) * 55, vy: (Math.random() - 0.5) * 55, r: 9 + Math.random() * 10,
+      rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 1.5
+    });
+  }
+  stars = [];
+  for (let i = 0; i < 170; i++) stars.push({ x: Math.random() * W, y: Math.random() * H,
+    r: Math.random() * 1.6 + 0.4, tw: Math.random() * 6.28 });
+  trail = []; keys = {}; autopilot = null; running = false; over = false;
+  timeLeft = TIME_LIMIT; fuel = 100; hull = 100; credits = 0; cargo = 0;
+  worldsVisited = 0; dockTimer = 0; logCount = 0;
+  invuln = 0; wormCooldown = 0; investigateTimer = 0; lastFuelWarn = 0;
+  cometTimer = 12 + Math.random() * 8; comets = []; particles = [];
+  // Random events: two strike each run, at unpredictable times.
+  const pool = ["flare", "pirate", "cache"];
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+  events = [
+    { at: 20 + Math.random() * 25, type: pool[0], done: false },
+    { at: 55 + Math.random() * 40, type: pool[1], done: false },
+  ];
+  flareUntil = 0; drone = null; droneUntil = 0; cache = null; cacheUntil = 0;
+  streak = 0; lastLandAt = -999; lastTooFastWarn = 0; lastLowFuelWarn = 0;
+  // Wormhole pair: fly into one, come out the other.
+  wormholes = [{ x: 150, y: 300, label: "Alpha" }, { x: 700, y: 250, label: "Beta" }];
+  // Derelict wreck SS Vostok: clear of planets, the sun, the launch pad and wormholes.
+  derelict = { x: 0, y: 0, investigated: false };
+  guard = 0;
+  do {
+    derelict.x = 80 + Math.random() * (W - 160);
+    derelict.y = 80 + Math.random() * (H - 160);
+    guard++;
+  } while (guard < 200 && (Math.hypot(derelict.x - 480, derelict.y - 520) < 200 ||
+    Math.hypot(derelict.x - 480, derelict.y - 300) < 110 ||
+    wormholes.some(w => Math.hypot(derelict.x - w.x, derelict.y - w.y) < 100) ||
+    PLANETS.some(p => Math.hypot(derelict.x - p.x, derelict.y - p.y) < p.r + 90)));
+  document.getElementById("log").innerHTML = "";
+  document.getElementById("endScreen").classList.add("hidden");
+  document.getElementById("startScreen").classList.remove("hidden");
+  const b = loadBest();
+  document.getElementById("bestLine").textContent = b.score ?
+    ("Best score: " + b.score + " · Fastest win: " + b.fast + "s — can you beat it?") : "";
+  renderPlanets(); updateHUD();
+  addLog("Mission brief: survey 7 worlds, collect " + GOAL_CARGO + " cargo.", "info");
+  addLog("Aurora ready on the launch pad. Fuel 100, hull 100.", "info");
+}
+function addLog(msg, cls) {
+  const log = document.getElementById("log");
+  const d = document.createElement("div");
+  if (cls) d.className = cls;
+  d.textContent = msg;
+  log.appendChild(d); log.scrollTop = log.scrollHeight;
+  while (log.children.length > 60) log.removeChild(log.firstChild);
+}
+// Best score / fastest win, stored locally only (no network).
+function loadBest() {
+  try { const b = JSON.parse(localStorage.getItem("starlightSurveyorBest") || "null"); return b || { score: 0, fast: 0 }; }
+  catch (e) { return { score: 0, fast: 0 }; }
+}
+function saveBest(b) {
+  try { localStorage.setItem("starlightSurveyorBest", JSON.stringify(b)); } catch (e) { /* storage unavailable — play on without it */ }
+}
+function renderPlanets() {
+  const ul = document.getElementById("planets"); ul.innerHTML = "";
+  planets.forEach(p => {
+    const li = document.createElement("li");
+    if (p.visited) li.className = "done";
+    li.innerHTML = '<span class="dot" style="background:' + p.colour + '"></span>' +
+      p.name + " — " + p.resource + (p.visited ? " ✓" : " (" + p.amount + ")");
+    ul.appendChild(li);
+  });
+  const dl = document.createElement("li");
+  dl.textContent = "🛰️ SS Vostok — Derelict wreck (+150 cr)" + (derelict.investigated ? " ✓" : "");
+  if (derelict.investigated) dl.className = "done";
+  ul.appendChild(dl);
+}
+function updateHUD() {
+  document.getElementById("time").textContent = Math.max(0, Math.ceil(timeLeft));
+  document.getElementById("fuel").textContent = Math.max(0, Math.round(fuel));
+  document.getElementById("hull").textContent = Math.max(0, Math.round(hull));
+  document.getElementById("credits").textContent = credits;
+  document.getElementById("cargo").textContent = cargo + " / " + GOAL_CARGO;
+  document.getElementById("worlds").textContent = worldsVisited + " / " + planets.length;
+  document.getElementById("streak").textContent = streak > 1 ? "x" + streak : "—";
+  document.getElementById("fuelBar").style.width = Math.max(0, fuel) + "%";
+  document.getElementById("hullBar").style.width = Math.max(0, hull) + "%";
+}
+function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+// ---------- Landing / events ----------
+function tryLand(dt) {
+  const elapsed = TIME_LIMIT - timeLeft;
+  for (const p of planets) {
+    if (p.visited) continue;
+    const d = dist(ship, p), speed = Math.hypot(ship.vx, ship.vy);
+    if (d < p.r + 26) {
+      if (speed < 55) {
+        dockTimer += dt;
+        if (dockTimer > 0.8) {
+          p.visited = true; worldsVisited++; cargo += p.amount; credits += p.credits;
+          fuel = Math.min(100, fuel + 15);
+          // Survey streak: landings within 15s of each other build a combo bonus.
+          streak = (elapsed - lastLandAt < 15) ? streak + 1 : 1;
+          lastLandAt = elapsed;
+          let bonus = 0;
+          if (streak >= 2) { bonus = 15 * (streak - 1); credits += bonus; }
+          spawnBurst(p.x, p.y, p.colour);
+          addLog("🪐 Landed on " + p.name + ": +" + p.amount + " " + p.resource +
+            ", +" + p.credits + " credits, fuel +15.", "good");
+          if (bonus > 0) addLog("🔥 Survey streak x" + streak + "! +" + bonus + " bonus credits.", "good");
+          if (p.flavour) addLog(p.flavour, "info");
+          dockTimer = 0; renderPlanets(); updateHUD(); checkWin();
+        }
+      } else {
+        dockTimer = 0;
+        // Throttle the warning so it can't spam the log every frame.
+        if (performance.now() - lastTooFastWarn > 2500) {
+          lastTooFastWarn = performance.now();
+          addLog("Too fast to land on " + p.name + " — slow down!", "bad");
+        }
+      }
+      return;
+    }
+  }
+  dockTimer = 0;
+}
+function checkWin() {
+  if (worldsVisited === planets.length && cargo >= GOAL_CARGO) endGame(true, "All 7 worlds surveyed!");
+}
+function endGame(win, reason) {
+  if (over) return; over = true; running = false;
+  const timeBonus = win ? Math.round(timeLeft) * 2 : 0;
+  const score = credits + timeBonus + Math.round(hull);
+  let bestLine = "";
+  const b = loadBest();
+  if (win) {
+    const timeUsed = Math.round(TIME_LIMIT - timeLeft);
+    let isBest = false;
+    if (score > b.score) { b.score = score; isBest = true; }
+    if (!b.fast || timeUsed < b.fast) b.fast = timeUsed;
+    saveBest(b);
+    bestLine = "<br>Best score: " + b.score + (isBest ? " ★ NEW BEST!" : "") +
+      " &nbsp;·&nbsp; Fastest win: " + b.fast + "s";
+  } else if (b.score) {
+    bestLine = "<br>Best score: " + b.score + " &nbsp;·&nbsp; Fastest win: " + b.fast + "s";
+  }
+  document.getElementById("endTitle").textContent = win ? "🏆 MISSION COMPLETE" : "💥 MISSION FAILED";
+  document.getElementById("endText").textContent = reason +
+    (win ? " The Aurora returns home a legend." : " The Aurora drifts home empty-handed.");
+  document.getElementById("endStats").innerHTML =
+    "Score: <b>" + score + "</b> &nbsp;·&nbsp; Credits: " + credits +
+    "<br>Cargo: " + cargo + " / " + GOAL_CARGO + " &nbsp;·&nbsp; Worlds: " + worldsVisited + " / 7" +
+    "<br>Time left: " + Math.max(0, Math.ceil(timeLeft)) + "s &nbsp;·&nbsp; Hull: " + Math.max(0, Math.round(hull)) + "%" +
+    (streak > 1 ? " &nbsp;·&nbsp; Best streak: x" + streak : "") + bestLine;
+  document.getElementById("endScreen").classList.remove("hidden");
+  addLog(win ? "🏆 Mission complete! Score " + score + "." : "💥 Mission failed: " + reason, win ? "good" : "bad");
+}
+
+// ---------- Random events ----------
+function triggerEvent(type, elapsed) {
+  if (type === "flare") {
+    flareUntil = elapsed + 12;
+    addLog("☀️ SOLAR FLARE! Asteroids speed up for 12s — keep clear!", "bad");
+  } else if (type === "pirate") {
+    // Pirate drone spawns at a random edge and hunts the ship for 20s.
+    const edge = Math.floor(Math.random() * 4);
+    drone = edge === 0 ? { x: 30, y: Math.random() * H } :
+            edge === 1 ? { x: W - 30, y: Math.random() * H } :
+            edge === 2 ? { x: Math.random() * W, y: 30 } :
+                         { x: Math.random() * W, y: H - 30 };
+    droneUntil = elapsed + 20;
+    addLog("🏴‍☠️ Pirate drone on scope! It is coming for your cargo — dodge it!", "bad");
+  } else if (type === "cache") {
+    let gx = 480, gy = 300, guard = 0;
+    do {
+      gx = 80 + Math.random() * (W - 160); gy = 80 + Math.random() * (H - 160);
+      guard++;
+    } while (guard < 100 && (PLANETS.some(p => Math.hypot(gx - p.x, gy - p.y) < p.r + 60) ||
+      Math.hypot(gx - 480, gy - 520) < 120));
+    cache = { x: gx, y: gy }; cacheUntil = elapsed + 25;
+    addLog("📦 Supply cache detected — grab it for +15 fuel and +25 credits!", "good");
+  }
+}
+
+// ---------- Update ----------
+let last = 0;
+function loop(ts) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts;
+  draw(dt);
+  if (!running || over) return;
+  timeLeft -= dt;
+  if (timeLeft <= 0) { timeLeft = 0; updateHUD(); endGame(false, "Time ran out."); return; }
+  if (invuln > 0) invuln -= dt;
+  const elapsed = TIME_LIMIT - timeLeft;
+  // Random events fire at their scheduled moments.
+  for (const ev of events) {
+    if (!ev.done && elapsed >= ev.at) { ev.done = true; triggerEvent(ev.type, elapsed); }
+  }
+
+  // Autopilot: arrival controller — steer toward the target and ease off
+  // as it gets close, so the ship arrives slow enough to dock (<55 speed).
+  if (autopilot !== null) {
+    const p = planets[autopilot];
+    if (!p || p.visited) { autopilot = null; }
+    else {
+      const want = Math.atan2(p.y - ship.y, p.x - ship.x);
+      let diff = want - ship.angle;
+      while (diff > Math.PI) diff -= 2 * Math.PI;
+      while (diff < -Math.PI) diff += 2 * Math.PI;
+      ship.angle += Math.max(-2.4 * dt, Math.min(2.4 * dt, diff));
+      const d = dist(ship, p);
+      const desired = Math.min(130, d * 0.7); // target speed shrinks near the planet
+      const dvx = Math.cos(want) * desired - ship.vx;
+      const dvy = Math.sin(want) * desired - ship.vy;
+      const dv = Math.hypot(dvx, dvy);
+      if (dv > 1 && fuel > 0) {
+        const acc = Math.min(200 * dt, dv);
+        ship.vx += (dvx / dv) * acc; ship.vy += (dvy / dv) * acc;
+        fuel -= 5 * dt; spawnFlame();
+      }
+    }
+  }
+  // Manual controls (any manual key cancels autopilot)
+  const manual = keys["w"] || keys["arrowup"] || keys["a"] || keys["arrowleft"] ||
+                 keys["d"] || keys["arrowright"] || keys["s"] || keys["arrowdown"];
+  if (manual) autopilot = null;
+  if ((keys["a"] || keys["arrowleft"])) ship.angle -= 3.2 * dt;
+  if ((keys["d"] || keys["arrowright"])) ship.angle += 3.2 * dt;
+  if ((keys["w"] || keys["arrowup"]) && fuel > 0) {
+    ship.vx += Math.cos(ship.angle) * 130 * dt; ship.vy += Math.sin(ship.angle) * 130 * dt;
+    fuel -= 7 * dt; spawnFlame();
+  }
+  if ((keys["s"] || keys["arrowdown"]) && fuel > 0) {
+    ship.vx -= Math.cos(ship.angle) * 60 * dt; ship.vy -= Math.sin(ship.angle) * 60 * dt;
+    fuel -= 4 * dt;
+  }
+  if (keys[" "]) { ship.vx *= (1 - 2.2 * dt); ship.vy *= (1 - 2.2 * dt); }
+  ship.vx *= (1 - 0.12 * dt); ship.vy *= (1 - 0.12 * dt);
+  const sp = Math.hypot(ship.vx, ship.vy), MAX = 260;
+  if (sp > MAX) { ship.vx *= MAX / sp; ship.vy *= MAX / sp; }
+  ship.x += ship.vx * dt; ship.y += ship.vy * dt;
+  if (ship.x < 14) { ship.x = 14; ship.vx = Math.abs(ship.vx) * 0.5; }
+  if (ship.x > W - 14) { ship.x = W - 14; ship.vx = -Math.abs(ship.vx) * 0.5; }
+  if (ship.y < 14) { ship.y = 14; ship.vy = Math.abs(ship.vy) * 0.5; }
+  if (ship.y > H - 14) { ship.y = H - 14; ship.vy = -Math.abs(ship.vy) * 0.5; }
+  if (fuel <= 0) {
+    fuel = 0;
+    if (performance.now() - lastFuelWarn > 5000) {
+      lastFuelWarn = performance.now();
+      addLog("⚠️ Fuel empty — drifting. Land to refuel!", "bad");
+    }
+  } else if (fuel < 25 && performance.now() - lastLowFuelWarn > 10000) {
+    lastLowFuelWarn = performance.now();
+    addLog("⚠️ Fuel low (" + Math.round(fuel) + ") — land soon to refuel!", "bad");
+  }
+
+  // Trail
+  trail.push({ x: ship.x, y: ship.y, life: 0.5 });
+  if (trail.length > 40) trail.shift();
+  trail.forEach(t => t.life -= dt);
+
+  // Asteroids drift + collision (solar flares speed them up).
+  const flareMul = elapsed < flareUntil ? 1.8 : 1;
+  for (const a of asteroids) {
+    a.x += a.vx * flareMul * dt; a.y += a.vy * flareMul * dt; a.rot += a.vr * dt;
+    if (a.x < 0) a.x = W; if (a.x > W) a.x = 0; if (a.y < 0) a.y = H; if (a.y > H) a.y = 0;
+    if (invuln <= 0 && dist(ship, a) < a.r + ship.r - 2) {
+      hull -= 10; invuln = 1.2; // brief shield so one rock can't eat the whole hull
+      // Shove the rock clear of the ship so it can't hit again next frame.
+      const ddx = ship.x - a.x, ddy = ship.y - a.y, dd = Math.hypot(ddx, ddy) || 1;
+      const overlap = Math.max(0, a.r + ship.r + 6 - Math.hypot(ddx, ddy));
+      a.x -= (ddx / dd) * overlap; a.y -= (ddy / dd) * overlap;
+      ship.vx = (ddx / dd) * 120; ship.vy = (ddy / dd) * 120;
+      addLog("💥 Asteroid hit! Hull -10.", "bad");
+      spawnBurst(ship.x, ship.y, "#ff8a8a");
+      if (hull <= 0) { hull = 0; updateHUD(); endGame(false, "Hull destroyed by asteroids."); return; }
+    }
+  }
+  // Random flavour events (rare, log only)
+  if (Math.random() < dt * 0.02) {
+    const msgs = ["📡 Deep-space signal detected… it fades.", "☄️ A comet streaks past the viewport.",
+      "🌌 Nebula colours shift — beautiful and a little eerie.", "🛰️ Debris field ahead — steer clear."];
+    addLog(msgs[Math.floor(Math.random() * msgs.length)], "info");
+  }
+  // Comet flybys: a comet crosses the sector every ~25-40s; touch it for samples.
+  // One in four is a rare golden comet, worth triple.
+  cometTimer -= dt;
+  if (cometTimer <= 0) {
+    const golden = Math.random() < 0.25;
+    comets.push({ x: -40, y: 80 + Math.random() * 440, vx: 130 + Math.random() * 70,
+      vy: (Math.random() - 0.5) * 50, r: golden ? 13 : 10, golden: golden });
+    addLog(golden ? "✨ GOLDEN comet entering the sector — worth +150 credits!" :
+      "☄️ Comet entering the sector — intercept it for samples!", "info");
+    cometTimer = 25 + Math.random() * 15;
+  }
+  for (let i = comets.length - 1; i >= 0; i--) {
+    const c = comets[i];
+    c.x += c.vx * dt; c.y += c.vy * dt;
+    if (c.x > W + 60 || c.y < -40 || c.y > H + 40) { comets.splice(i, 1); continue; }
+    if (dist(ship, c) < ship.r + c.r + 8) {
+      const gain = c.golden ? 150 : 50;
+      credits += gain;
+      addLog(c.golden ? "✨ GOLDEN comet sample collected! +" + gain + " credits." :
+        "☄️ Comet sample collected! +" + gain + " credits.", "good");
+      spawnBurst(c.x, c.y, c.golden ? "#ffd76a" : "#9fd8ff");
+      comets.splice(i, 1); updateHUD();
+    }
+  }
+  // Derelict wreck SS Vostok: hold slow and close, like a landing, to investigate.
+  if (!derelict.investigated) {
+    const dd = dist(ship, derelict), sp2 = Math.hypot(ship.vx, ship.vy);
+    if (dd < 46 && sp2 < 55) {
+      investigateTimer += dt;
+      if (investigateTimer > 0.6) {
+        derelict.investigated = true; credits += 150;
+        addLog("🛰️ SS Vostok investigated: the crew's logs + a sealed cache. +150 credits.", "good");
+        addLog("📖 Vostok log: “We found something singing in the dark. We go to listen.”", "info");
+        spawnBurst(derelict.x, derelict.y, "#ffd76a");
+        renderPlanets(); updateHUD();
+      }
+    } else investigateTimer = 0;
+  }
+  // Pirate drone: chases the ship; a ram costs 5 hull, then it is knocked away.
+  if (drone) {
+    if (elapsed > droneUntil) {
+      drone = null;
+      addLog("🏴‍☠️ The pirate drone gives up and burns away.", "info");
+    } else {
+      const ddx = ship.x - drone.x, ddy = ship.y - drone.y, dd = Math.hypot(ddx, ddy) || 1;
+      drone.x += (ddx / dd) * 95 * dt; drone.y += (ddy / dd) * 95 * dt;
+      if (invuln <= 0 && dd < 26) {
+        hull -= 5; invuln = 1.2;
+        drone.x -= (ddx / dd) * 140; drone.y -= (ddy / dd) * 140;
+        addLog("🏴‍☠️ Pirate drone rammed the Aurora! Hull -5.", "bad");
+        spawnBurst(ship.x, ship.y, "#ff5c5c");
+        if (hull <= 0) { hull = 0; updateHUD(); endGame(false, "Hull destroyed by a pirate drone."); return; }
+      }
+    }
+  }
+  // Supply cache: fly through it for fuel and credits; it drifts away after 25s.
+  if (cache) {
+    if (elapsed > cacheUntil) {
+      cache = null;
+      addLog("📦 The supply cache drifted out of range.", "info");
+    } else if (dist(ship, cache) < 30) {
+      fuel = Math.min(100, fuel + 15); credits += 25;
+      addLog("📦 Supply cache secured! +15 fuel, +25 credits.", "good");
+      spawnBurst(cache.x, cache.y, "#ffd76a");
+      cache = null; updateHUD();
+    }
+  }
+  // Wormholes: fly into one, come out the other (3s cooldown stops ping-pong).
+  if (wormCooldown > 0) wormCooldown -= dt;
+  else {
+    for (let i = 0; i < 2; i++) {
+      const w = wormholes[i], o = wormholes[1 - i];
+      if (dist(ship, w) < 26) {
+        ship.x = o.x; ship.y = o.y; ship.vx *= 0.7; ship.vy *= 0.7; wormCooldown = 3;
+        addLog("🌀 Wormhole " + w.label + " → " + o.label + "! Shortcut across the sector.", "info");
+        spawnBurst(o.x, o.y, "#b46bff");
+        break;
+      }
+    }
+  }
+  // Landing / impact particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const pt = particles[i];
+    pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt;
+    if (pt.life <= 0) particles.splice(i, 1);
+  }
+  tryLand(dt);
+  updateHUD();
+}
+function spawnFlame() {
+  trail.push({ x: ship.x - Math.cos(ship.angle) * 14, y: ship.y - Math.sin(ship.angle) * 14,
+    life: 0.3, flame: true });
+}
+function spawnBurst(x, y, colour) {
+  for (let i = 0; i < 14; i++) {
+    const a = Math.random() * 6.29, s = 30 + Math.random() * 90;
+    particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+      life: 0.5 + Math.random() * 0.4, colour: colour || "#ffd76a" });
+  }
+}
+
+// ---------- Draw ----------
+function draw(dt) {
+  const elapsed = TIME_LIMIT - timeLeft;
+  // Nebula background
+  const g = ctx.createRadialGradient(200, 120, 20, 200, 120, 420);
+  g.addColorStop(0, "rgba(122,61,255,0.20)"); g.addColorStop(1, "rgba(3,0,20,0)");
+  ctx.fillStyle = "#030014"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const g2 = ctx.createRadialGradient(780, 480, 20, 780, 480, 380);
+  g2.addColorStop(0, "rgba(255,80,120,0.12)"); g2.addColorStop(1, "rgba(3,0,20,0)");
+  ctx.fillStyle = g2; ctx.fillRect(0, 0, W, H);
+  // Solar flare: the whole sector glows hot while it lasts.
+  if (elapsed < flareUntil) {
+    ctx.fillStyle = "rgba(255,120,40,0.10)"; ctx.fillRect(0, 0, W, H);
+  }
+  // Stars (twinkle)
+  const t = performance.now() / 1000;
+  for (const s of stars) {
+    ctx.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(t + s.tw));
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.29); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // Sun
+  const sg = ctx.createRadialGradient(480, 300, 4, 480, 300, 60);
+  sg.addColorStop(0, "#fff7cc"); sg.addColorStop(0.4, "#ffd76a"); sg.addColorStop(1, "rgba(255,120,40,0)");
+  ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(480, 300, 60, 0, 6.29); ctx.fill();
+  ctx.fillStyle = "#ffe9a8"; ctx.beginPath(); ctx.arc(480, 300, 14, 0, 6.29); ctx.fill();
+  // Orbit rings
+  ctx.strokeStyle = "rgba(120,150,255,0.12)"; ctx.lineWidth = 1;
+  [120, 210, 300, 380].forEach(r => { ctx.beginPath(); ctx.arc(480, 300, r, 0, 6.29); ctx.stroke(); });
+  // Autopilot line
+  if (autopilot !== null && planets[autopilot] && !planets[autopilot].visited) {
+    const p = planets[autopilot];
+    ctx.strokeStyle = "#7dffa8"; ctx.setLineDash([6, 6]); ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(ship.x, ship.y); ctx.lineTo(p.x, p.y); ctx.stroke(); ctx.setLineDash([]);
+  }
+  // Planets
+  for (const p of planets) {
+    const pg = ctx.createRadialGradient(p.x - p.r * 0.3, p.y - p.r * 0.3, 2, p.x, p.y, p.r + 18);
+    pg.addColorStop(0, p.colour); pg.addColorStop(0.6, p.colour + "55"); pg.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 18, 0, 6.29); ctx.fill();
+    ctx.fillStyle = p.colour; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.29); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.25)";
+    ctx.beginPath(); ctx.arc(p.x - p.r * 0.3, p.y - p.r * 0.35, p.r * 0.45, 0, 6.29); ctx.fill();
+    if (p.visited) { ctx.strokeStyle = "#7dffa8"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 6, 0, 6.29); ctx.stroke(); }
+    ctx.fillStyle = "#fff"; ctx.font = "bold 12px Arial"; ctx.textAlign = "center";
+    ctx.fillText(p.name, p.x, p.y - p.r - 10);
+    ctx.font = "10px Arial"; ctx.fillStyle = "#c8d6ff";
+    ctx.fillText(p.visited ? "✓ surveyed" : p.resource, p.x, p.y + p.r + 16);
+  }
+  // Asteroids
+  for (const a of asteroids) {
+    ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(a.rot);
+    ctx.fillStyle = "#8a7a6a"; ctx.beginPath();
+    for (let i = 0; i < 7; i++) { const an = i / 7 * 6.29, rr = a.r * (0.8 + (i % 2) * 0.25);
+      ctx[i ? "lineTo" : "moveTo"](Math.cos(an) * rr, Math.sin(an) * rr); }
+    ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+  // Trail
+  for (const tr of trail) {
+    ctx.globalAlpha = Math.max(0, tr.life * 1.6);
+    ctx.fillStyle = tr.flame ? "#ff9a3d" : "#4dd8ff";
+    ctx.beginPath(); ctx.arc(tr.x, tr.y, tr.flame ? 4 : 3, 0, 6.29); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // Wormholes (swirling rings)
+  for (const w of wormholes) {
+    ctx.save(); ctx.translate(w.x, w.y); ctx.rotate(t * 0.8);
+    ctx.strokeStyle = "#b46bff"; ctx.lineWidth = 3;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath(); ctx.arc(0, 0, 20, 0, 6.29); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(180,107,255,0.25)";
+    ctx.beginPath(); ctx.arc(0, 0, 14, 0, 6.29); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = "#d9b8ff"; ctx.font = "bold 11px Arial"; ctx.textAlign = "center";
+    ctx.fillText("Wormhole " + w.label, w.x, w.y - 28);
+  }
+  // Derelict wreck SS Vostok
+  ctx.save(); ctx.translate(derelict.x, derelict.y); ctx.rotate(0.6);
+  ctx.fillStyle = derelict.investigated ? "#4a4a58" : "#8a8a9a";
+  ctx.fillRect(-14, -5, 28, 10);
+  ctx.fillRect(-4, -9, 8, 18);
+  ctx.fillStyle = derelict.investigated ? "#3ddc84" : (Math.floor(t * 2) % 2 ? "#ff5c5c" : "#701818");
+  ctx.beginPath(); ctx.arc(10, 0, 3, 0, 6.29); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = "#c8d6ff"; ctx.font = "bold 11px Arial"; ctx.textAlign = "center";
+  ctx.fillText(derelict.investigated ? "SS Vostok ✓" : "SS Vostok", derelict.x, derelict.y - 20);
+  // Comets (golden ones glow gold and are worth triple)
+  for (const c of comets) {
+    const col = c.golden ? "255,215,106" : "159,216,255";
+    const cg = ctx.createLinearGradient(c.x, c.y, c.x - c.vx * 0.5, c.y - c.vy * 0.5);
+    cg.addColorStop(0, "rgba(" + col + ",0.9)"); cg.addColorStop(1, "rgba(" + col + ",0)");
+    ctx.strokeStyle = cg; ctx.lineWidth = c.golden ? 6 : 4;
+    ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x - c.vx * 0.5, c.y - c.vy * 0.5); ctx.stroke();
+    ctx.fillStyle = c.golden ? "#ffe9a8" : "#eaf6ff"; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 6.29); ctx.fill();
+    if (c.golden) {
+      ctx.fillStyle = "#ffd76a"; ctx.font = "bold 10px Arial"; ctx.textAlign = "center";
+      ctx.fillText("GOLDEN", c.x, c.y - c.r - 6);
+    }
+  }
+  // Pirate drone
+  if (drone) {
+    ctx.save(); ctx.translate(drone.x, drone.y);
+    ctx.rotate(Math.atan2(ship.y - drone.y, ship.x - drone.x));
+    ctx.fillStyle = "#ff5c5c";
+    ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-9, -8); ctx.lineTo(-4, 0); ctx.lineTo(-9, 8); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#701818"; ctx.beginPath(); ctx.arc(2, 0, 3, 0, 6.29); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = "#ff8a8a"; ctx.font = "bold 11px Arial"; ctx.textAlign = "center";
+    ctx.fillText("PIRATE DRONE", drone.x, drone.y - 18);
+  }
+  // Supply cache
+  if (cache) {
+    ctx.save(); ctx.translate(cache.x, cache.y);
+    ctx.fillStyle = "#ffd76a"; ctx.fillRect(-10, -10, 20, 20);
+    ctx.strokeStyle = "#7a5a00"; ctx.lineWidth = 2; ctx.strokeRect(-10, -10, 20, 20);
+    ctx.strokeStyle = "#7a5a00"; ctx.beginPath();
+    ctx.moveTo(-10, 0); ctx.lineTo(10, 0); ctx.moveTo(0, -10); ctx.lineTo(0, 10); ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = "#ffd76a"; ctx.font = "bold 11px Arial"; ctx.textAlign = "center";
+    ctx.fillText("SUPPLY CACHE", cache.x, cache.y - 16);
+  }
+  // Particles
+  for (const pt of particles) {
+    ctx.globalAlpha = Math.max(0, pt.life * 1.8);
+    ctx.fillStyle = pt.colour;
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, 3, 0, 6.29); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // Ship (drawn even on start screen, parked; blinks while shielded after a hit)
+  if (!(invuln > 0 && Math.floor(performance.now() / 90) % 2 === 0)) {
+  ctx.save(); ctx.translate(ship.x, ship.y); ctx.rotate(ship.angle);
+  ctx.fillStyle = "#e8f0ff";
+  ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-10, -9); ctx.lineTo(-5, 0); ctx.lineTo(-10, 9); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#4dd8ff"; ctx.beginPath(); ctx.arc(4, 0, 3.5, 0, 6.29); ctx.fill();
+  ctx.restore();
+  }
+  // Docking hint
+  if (running && !over) {
+    for (const p of planets) {
+      if (!p.visited && dist(ship, p) < p.r + 26) {
+        ctx.fillStyle = "#7dffa8"; ctx.font = "bold 13px Arial"; ctx.textAlign = "center";
+        ctx.fillText("DOCKING… hold steady", ship.x, ship.y - 26);
+      }
+    }
+    if (!derelict.investigated && dist(ship, derelict) < 46) {
+      ctx.fillStyle = "#ffd76a"; ctx.font = "bold 13px Arial"; ctx.textAlign = "center";
+      ctx.fillText("INVESTIGATING… hold steady", ship.x, ship.y - 26);
+    }
+  }
+}
+
+// ---------- Input ----------
+window.addEventListener("keydown", e => {
+  const k = e.key.toLowerCase();
+  if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "enter"].includes(k)) e.preventDefault();
+  keys[k] = true;
+  if (k === "r") resetGame();
+});
+window.addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
+canvas.addEventListener("click", e => {
+  if (!running || over) return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (W / rect.width);
+  const my = (e.clientY - rect.top) * (H / rect.height);
+  let best = null, bestD = 1e9;
+  planets.forEach((p, i) => { const d = Math.hypot(mx - p.x, my - p.y); if (d < p.r + 24 && d < bestD) { best = i; bestD = d; } });
+  if (best !== null) {
+    if (planets[best].visited) { addLog(planets[best].name + " already surveyed.", "info"); return; }
+    autopilot = best;
+    addLog("🧭 Autopilot set: " + planets[best].name + " (" + planets[best].resource + ").", "info");
+  } else { autopilot = null; addLog("Autopilot cancelled — manual control.", "info"); }
+});
+document.getElementById("startBtn").addEventListener("click", (e) => {
+  e.currentTarget.blur();
+  document.getElementById("startScreen").classList.add("hidden");
+  running = true; last = performance.now();
+  addLog("🚀 Aurora launched! First target: pick a planet and go.", "good");
+});
+document.getElementById("againBtn").addEventListener("click", (e) => { e.currentTarget.blur(); resetGame(); });
+
+resetGame();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
